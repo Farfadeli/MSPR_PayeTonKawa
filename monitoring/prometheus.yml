@@ -1,0 +1,62 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  # - "first_rules.yml"
+  # - "second_rules.yml"
+
+scrape_configs:
+  # Prometheus lui-même
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # RabbitMQ - Métriques management
+  - job_name: 'rabbitmq'
+    static_configs:
+      - targets: ['rabbitmq_broker:15692']
+    scrape_interval: 10s
+    metrics_path: '/metrics'
+
+  # API Clients
+  - job_name: 'api-clients'
+    static_configs:
+      - targets: ['api_clients:8000']
+    scrape_interval: 10s
+    metrics_path: '/metrics'
+    scrape_timeout: 5s
+
+  # API Commands  
+  - job_name: 'api-commands'
+    static_configs:
+      - targets: ['api_commands:8000']
+    scrape_interval: 10s
+    metrics_path: '/metrics'
+    scrape_timeout: 5s
+
+  # API Products
+  - job_name: 'api-products'
+    static_configs:
+      - targets: ['api_products:8000']
+    scrape_interval: 10s
+    metrics_path: '/metrics'
+    scrape_timeout: 5s
+
+  # PostgreSQL Clients
+  - job_name: 'postgres-clients'
+    static_configs:
+      - targets: ['postgres_clients:5432']
+    scrape_interval: 30s
+
+  # PostgreSQL Commands
+  - job_name: 'postgres-commands'
+    static_configs:
+      - targets: ['postgres_commands:5432']
+    scrape_interval: 30s
+
+  # PostgreSQL Products
+  - job_name: 'postgres-products'
+    static_configs:
+      - targets: ['postgres_products:5432']
+    scrape_interval: 30s

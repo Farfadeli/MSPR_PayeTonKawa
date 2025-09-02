@@ -1,0 +1,198 @@
+version: "3.9"
+
+services:
+  # ===== SERVICES =====
+
+  # Service Clients
+  clients-api:
+    build: ./payeTonKawa_clients
+    container_name: api_clients
+    ports:
+      - "8000:8000"
+    depends_on:
+      - clients-db
+      - rabbitmq
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@clients-db:5432/postgres
+      - RABBITMQ_URL=amqp://admin:password@rabbitmq:5672
+      - SERVICE_NAME=clients
+    networks:
+      - app-network
+    volumes:
+      - ./payeTonKawa_clients/app:/app
+
+  # Service Commands
+  commands-api:
+    build: ./payeTonKawa_commands
+    container_name: api_commands
+    ports:
+      - "8001:8000"
+    depends_on:
+      - commands-db
+      - rabbitmq
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@commands-db:5432/postgres
+      - RABBITMQ_URL=amqp://admin:password@rabbitmq:5672
+      - SERVICE_NAME=commands
+    networks:
+      - app-network
+    volumes:
+      - ./payeTonKawa_commands/app:/app
+
+  # Service Products
+  products-api:
+    build: ./payeTonKawa_products
+    container_name: api_products
+    ports:
+      - "8002:8000"
+    depends_on:
+      - products-db
+      - rabbitmq
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@products-db:5432/postgres
+      - RABBITMQ_URL=amqp://admin:password@rabbitmq:5672
+      - SERVICE_NAME=products
+    networks:
+      - app-network
+    volumes:
+      - ./payeTonKawa_products/app:/app
+    # ===== BASES DE DONNÉES =====
+
+    # DB Clients
+  clients-db:
+    image: postgres:15
+    container_name: postgres_clients
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - clients_pgdata:/var/lib/postgresql/data
+    networks:
+      - app-network
+
+  # DB Commands
+  commands-db:
+    image: postgres:15
+    container_name: postgres_commands
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    ports:
+      - "5433:5432"
+    volumes:
+      - commands_pgdata:/var/lib/postgresql/data
+    networks:
+      - app-network
+
+  # DB Products
+  products-db:
+    image: postgres:15
+    container_name: postgres_products
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    ports:
+      - "5434:5432"
+    volumes:
+      - products_pgdata:/var/lib/postgresql/data
+    networks:
+      - app-network
+
+  # ===== OUTILS D'ADMINISTRATION =====
+
+  # PgAdmin (accès à toutes les DB)
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: pgadmin_global
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@admin.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "5050:80"
+    depends_on:
+      - commands-db
+      - products-db
+      - clients-db
+    networks:
+      - app-network
+
+  # RabbitMQ (partagé par tous les services)
+  rabbitmq:
+    image: rabbitmq:3.12-management
+    container_name: rabbitmq_broker
+    ports:
+      - "5672:5672" # AMQP
+      - "15672:15672" # Management UI
+      - "15692:15692" # Prometheus metrics
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: password
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - app-network
+    healthcheck:
+      test: [ "CMD", "rabbitmq-diagnostics", "ping" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ===== MONITORING =====
+
+  # Prometheus (collecte des métriques)
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=200h'
+      - '--web.enable-lifecycle'
+    networks:
+      - app-network
+    depends_on:
+      - rabbitmq
+
+  # Grafana (visualisation des métriques)
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_INSTALL_PLUGINS=grafana-piechart-panel
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards
+    networks:
+      - app-network
+    depends_on:
+      - prometheus
+
+volumes:
+  commands_pgdata:
+  products_pgdata:
+  clients_pgdata:
+  rabbitmq_data:
+  prometheus_data:
+  grafana_data:
+
+
+networks:
+  app-network:
+    driver: bridge
